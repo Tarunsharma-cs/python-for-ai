@@ -677,7 +677,7 @@ distance_km,driver_rating,vehicle_type,traffic_level,weather_condition,delivery_
 26.9,4.6,Bike,Low,Clear,Standard,0
 11.4,4.8,Bike,High,Clear,Standard,1
 21.4,3.4,Bike,High,Cloudy,Standard,1
-23.8,4.0,Car,Low,Foggy,Standard,1
+23.8,4.0,Car,Low,cloudy,Standard,1
 8.5,3.8,Scooter,Medium,Clear,Express,1
 11.2,5.0,Car,Medium,Clear,Low,0
 15.9,3.6,Scooter,Low,Cloudy,Standard,0

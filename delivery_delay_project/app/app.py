@@ -97,20 +97,30 @@ st.write("")
 predict = st.button("🚀 Predict delivery status")
 
 
-def risk_factors(distance, traffic, weather, rating, priority):
-    """Plain-language chips explaining which inputs push the risk up or down."""
-    chips = []
-    chips.append(("Heavy traffic", "bad") if traffic == "High" else
-                 ("Light traffic", "good") if traffic == "Low" else ("Moderate traffic", "good"))
-    chips.append((f"{weather} weather", "bad") if weather in ("Rainy", "Foggy", "Stormy")
-                 else (f"{weather} weather", "good"))
-    chips.append((f"Long trip ({distance:g} km)", "bad") if distance > 25
-                 else (f"Short trip ({distance:g} km)", "good"))
-    chips.append((f"Low driver rating ({rating:.1f})", "bad") if rating < 3.8
-                 else (f"Good driver rating ({rating:.1f})", "good"))
-    if priority == "Express":
-        chips.append(("Express: tight time promise", "bad"))
-    return chips
+def model_reasons(model, row):
+    """Chips built from the model's own weights, strongest first."""
+    prep, clf = model.named_steps["prep"], model.named_steps["model"]
+    x = prep.transform(row)
+    x = x.toarray() if hasattr(x, "toarray") else x
+    names = prep.get_feature_names_out()
+    labels = {
+        "distance_km": "Distance (km)",
+        "driver_rating": "Driver rating",
+        "vehicle_type": "Vehicle",
+        "traffic_level": "Traffic",
+        "weather_condition": "Weather",
+        "delivery_priority": "Priority",
+    }
+    reasons = []
+    for column, label in labels.items():
+        effect = sum(v for n, v in zip(names, x[0] * clf.coef_[0])
+                     if n.split("__")[1].startswith(column))
+        if abs(effect) < 0.2:  # too small to matter
+            continue
+        kind = "bad" if effect > 0 else "good"
+        arrow = "▲" if effect > 0 else "▼"
+        reasons.append((abs(effect), f"{arrow} {label}: {row[column].iloc[0]}", kind))
+    return [(text, kind) for _, text, kind in sorted(reasons, reverse=True)]
 
 
 # ---------- Prediction ----------
@@ -139,7 +149,7 @@ if predict:
     label = "Likely DELAYED" if delayed else "Likely ON TIME"
     chips = "".join(
         f'<span class="chip {kind}" style="animation-delay:{0.5 + i * 0.15:.2f}s">{text}</span>'
-        for i, (text, kind) in enumerate(risk_factors(distance, traffic, weather, rating, priority))
+        for i, (text, kind) in enumerate(model_reasons(model, row))
     )
 
     html(
