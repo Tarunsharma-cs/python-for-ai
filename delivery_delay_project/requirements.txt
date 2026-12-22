@@ -1,7 +1,7 @@
-joblib==1.6.0
-matplotlib==3.11.2
-numpy==2.5.5
-pandas==3.1.2
-scikit-learn==1.10.0
-seaborn==0.13.2
-streamlit==1.68.0
+pandas
+numpy
+matplotlib
+seaborn
+scikit-learn
+joblib
+streamlit

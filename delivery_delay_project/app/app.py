@@ -1,13 +1,16 @@
-"""Step 8: Streamlit web app - cinematic dark theme with animations.
+"""Step 8: Streamlit dashboard (dark, lime and purple) for the Delivery Delay model.
 
 Run from the project folder:  streamlit run app/app.py
 """
 import json
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
+import pydeck as pdk
 import streamlit as st
 
 APP_DIR = Path(__file__).resolve().parent
@@ -16,39 +19,47 @@ MODEL_PATH = ROOT / "models" / "best_model.joblib"
 METRICS_PATH = ROOT / "reports" / "final_metrics.json"
 PARAMS_PATH = ROOT / "reports" / "best_params.json"
 
-st.set_page_config(page_title="Delivery Delay Predictor", page_icon="🚚", layout="centered")
+st.set_page_config(page_title="Delivery Delay Predictor", page_icon="🚚", layout="wide")
 
-# ---------- Inject the CSS file ----------
 css = (APP_DIR / "style.css").read_text(encoding="utf-8")
 st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
 
 def html(markup: str) -> None:
-    """Render raw HTML (kept free of leading spaces so Markdown does not treat it as code)."""
     st.markdown(markup, unsafe_allow_html=True)
 
 
-# ---------- Splash intro (only on the first load of a session) ----------
+# ---------- Splash intro (first load of a session only) ----------
+SPLASH_CSS = """
+<style>
+.splash{position:fixed;inset:0;z-index:999999;background:#000;display:flex;flex-direction:column;
+align-items:center;justify-content:center;font-family:'Poppins',sans-serif}
+.splash-logo{font-size:clamp(3rem,11vw,7rem);font-weight:800;letter-spacing:.12em;color:#e50914;
+text-shadow:0 0 30px rgba(229,9,20,.7),0 0 80px rgba(229,9,20,.4);animation:sl-in 1.6s cubic-bezier(.2,.8,.2,1) both}
+.splash-logo span{color:#fff}
+.splash-truck{font-size:3rem;margin-top:.4rem;animation:sl-drive 2.4s ease-in-out both}
+.splash-bar{width:min(320px,60vw);height:4px;border-radius:99px;background:#222;margin-top:1.4rem;overflow:hidden}
+.splash-bar::after{content:"";display:block;height:100%;width:0;background:linear-gradient(90deg,#e50914,#ff6a3d);
+animation:sl-bar 2.6s ease-out forwards}
+@keyframes sl-in{0%{opacity:0;transform:scale(1.8);filter:blur(14px)}60%{opacity:1;filter:blur(0)}100%{opacity:1;transform:scale(1)}}
+@keyframes sl-drive{0%{transform:translateX(-160px);opacity:0}30%{opacity:1}100%{transform:translateX(160px);opacity:0}}
+@keyframes sl-bar{to{width:100%}}
+</style>
+"""
+
 if "splash_done" not in st.session_state:
     st.session_state["splash_done"] = True
-    html(
-        '<div class="splash">'
-        '<div class="splash-logo">DELIVERY<span>AI</span></div>'
-        '<div class="splash-truck">🚚💨</div>'
-        '<div class="splash-bar"></div>'
-        "</div>"
+    splash = st.empty()
+    splash.markdown(
+        SPLASH_CSS
+        + '<div class="splash"><div class="splash-logo">DELIVERY<span>AI</span></div>'
+        '<div class="splash-truck">\U0001F69A\U0001F4A8</div><div class="splash-bar"></div></div>',
+        unsafe_allow_html=True,
     )
+    time.sleep(3)
+    splash.empty()
 
-# ---------- Hero banner ----------
-html(
-    '<div class="hero">'
-    '<div class="badge">🚚 Transport &amp; Logistics · Machine Learning</div>'
-    "<h1>Delivery Delay Predictor</h1>"
-    "<p>Enter the delivery details and find out whether it is likely to arrive on time.</p>"
-    '<div class="road"></div><div class="truck">🚚</div>'
-    "</div>"
-)
-
+# ---------- Model + data ----------
 if not MODEL_PATH.exists():
     st.error("Model not found. Run `python src/run_all.py` first.")
     st.stop()
@@ -60,112 +71,194 @@ def load_model():
 
 
 model = load_model()
+metrics = json.loads(METRICS_PATH.read_text()) if METRICS_PATH.exists() else {}
+model_name = "Logistic Regression"
+if PARAMS_PATH.exists():
+    model_name = json.loads(PARAMS_PATH.read_text()).get("model", model_name)
 
-# ---------- Sidebar: model facts ----------
-with st.sidebar:
-    if METRICS_PATH.exists():
-        metrics = json.loads(METRICS_PATH.read_text())
-        model_name = "Logistic Regression"
-        if PARAMS_PATH.exists():
-            model_name = json.loads(PARAMS_PATH.read_text()).get("model", model_name)
+PLACES = ["Connaught Place", "Saket", "Dwarka", "Karol Bagh", "Rohini", "Lajpat Nagar",
+          "Noida Sec 18", "Gurugram Sec 29", "Vasant Kunj", "Janakpuri", "Okhla", "Pitampura"]
+STATUS_COLORS = {"On time": (182, 240, 60), "At risk": (124, 58, 237), "Delayed": (239, 68, 68)}
+
+
+@st.cache_data(show_spinner=False)
+def simulate_orders(n: int = 60) -> pd.DataFrame:
+    """Simulated live orders, scored by the real trained model."""
+    rng = np.random.default_rng(42)
+    df = pd.DataFrame({
+        "distance_km": rng.uniform(1, 40, n).round(1),
+        "driver_rating": np.clip(rng.normal(4.2, 0.5, n), 1, 5).round(1),
+        "vehicle_type": rng.choice(["Bike", "Scooter", "Car", "Van"], n),
+        "traffic_level": rng.choice(["Low", "Medium", "High"], n, p=[0.3, 0.4, 0.3]),
+        "weather_condition": rng.choice(["Clear", "Cloudy", "Rainy", "Foggy", "Stormy"], n, p=[0.4, 0.25, 0.2, 0.1, 0.05]),
+        "delivery_priority": rng.choice(["Low", "Standard", "Express"], n, p=[0.25, 0.5, 0.25]),
+    })
+    prob = model.predict_proba(df)[:, 1]
+    out = df.copy()
+    out["prob"] = prob
+    out["status"] = np.where(prob >= 0.5, "Delayed", np.where(prob >= 0.3, "At risk", "On time"))
+    out["id"] = 29100 + np.arange(n)[::-1]
+    out["pickup"] = rng.choice(PLACES, n)
+    out["drop"] = rng.choice(PLACES, n)
+    out["days_ago"] = rng.integers(0, 6, n)
+    out["lat"] = 28.62 + rng.normal(0, 0.06, n)
+    out["lon"] = 77.2 + rng.normal(0, 0.07, n)
+    out["color"] = out["status"].map(lambda s: list(STATUS_COLORS[s]) + [230])
+    return out
+
+
+orders = simulate_orders()
+counts = orders["status"].value_counts()
+n_total = len(orders)
+share = {k: counts.get(k, 0) / n_total for k in ["On time", "At risk", "Delayed"]}
+
+# ---------- Top bar ----------
+html(
+    '<div class="topbar"><div class="brand"><span class="logo-dot">🚚</span>DeliveryAI</div>'
+    '<div class="top-right"><span class="avatar">T</span></div></div>'
+)
+
+tab_dash, tab_predict, tab_about = st.tabs(["Dashboard", "Predict", "About"])
+
+# =====================================================  DASHBOARD
+with tab_dash:
+    left, right = st.columns([1, 2.4], gap="medium")
+
+    with left:
+        on_time_rate = share["On time"] * 100
         html(
-            f'<div class="side-title">About the model</div>'
-            f'<div class="side-sub">{model_name}, tested on unseen data</div>'
-            '<div class="tile-grid">'
-            f'<div class="tile"><div class="value">{metrics["accuracy"]:.1%}</div><div class="name">Accuracy</div></div>'
-            f'<div class="tile" style="animation-delay:.1s"><div class="value">{metrics["precision"]:.1%}</div><div class="name">Precision</div></div>'
-            f'<div class="tile" style="animation-delay:.2s"><div class="value">{metrics["recall"]:.1%}</div><div class="name">Recall</div></div>'
-            f'<div class="tile" style="animation-delay:.3s"><div class="value">{metrics["roc_auc"]:.3f}</div><div class="name">ROC-AUC</div></div>'
+            '<div class="kpi-grid">'
+            f'<div class="kpi light"><div class="kpi-name">Avg delivery distance</div><div class="kpi-val">{orders["distance_km"].mean():.1f} km</div></div>'
+            f'<div class="kpi"><div class="kpi-name">Predicted on-time rate</div><div class="kpi-val">{on_time_rate:.0f}%</div></div>'
+            f'<div class="kpi"><div class="kpi-name">Orders at risk</div><div class="kpi-val">{counts.get("At risk", 0) + counts.get("Delayed", 0)}</div></div>'
+            f'<div class="kpi"><div class="kpi-name">Model accuracy</div><div class="kpi-val">{metrics.get("accuracy", 0):.1%}</div></div>'
             "</div>"
         )
-    else:
-        html('<div class="side-title">About the model</div>')
-
-# ---------- Inputs ----------
-html('<div class="section-title">Delivery details</div>')
-col1, col2 = st.columns(2)
-with col1:
-    distance = st.number_input("📏 Distance (km)", min_value=0.5, max_value=100.0, value=12.0, step=0.5)
-    vehicle = st.selectbox("🛵 Vehicle type", ["Bike", "Scooter", "Car", "Van"])
-    traffic = st.selectbox("🚦 Traffic level", ["Low", "Medium", "High"])
-with col2:
-    weather = st.selectbox("🌦️ Weather condition", ["Clear", "Cloudy", "Rainy", "Foggy", "Stormy"])
-    rating = st.slider("⭐ Driver rating", 1.0, 5.0, 4.3, 0.1)
-    priority = st.selectbox("📦 Delivery priority", ["Low", "Standard", "Express"])
-
-st.write("")
-predict = st.button("🚀 Predict delivery status")
-
-
-def model_reasons(model, row):
-    """Chips built from the model's own weights, strongest first."""
-    prep, clf = model.named_steps["prep"], model.named_steps["model"]
-    x = prep.transform(row)
-    x = x.toarray() if hasattr(x, "toarray") else x
-    names = prep.get_feature_names_out()
-    labels = {
-        "distance_km": "Distance (km)",
-        "driver_rating": "Driver rating",
-        "vehicle_type": "Vehicle",
-        "traffic_level": "Traffic",
-        "weather_condition": "Weather",
-        "delivery_priority": "Priority",
-    }
-    reasons = []
-    for column, label in labels.items():
-        effect = sum(v for n, v in zip(names, x[0] * clf.coef_[0])
-                     if n.split("__")[1].startswith(column))
-        if abs(effect) < 0.2:  # too small to matter
-            continue
-        kind = "bad" if effect > 0 else "good"
-        arrow = "▲" if effect > 0 else "▼"
-        reasons.append((abs(effect), f"{arrow} {label}: {row[column].iloc[0]}", kind))
-    return [(text, kind) for _, text, kind in sorted(reasons, reverse=True)]
-
-
-# ---------- Prediction ----------
-if predict:
-    with st.spinner("Analysing route, weather and traffic..."):
-        time.sleep(0.8)  # short pause so the result animation feels like a reveal
-        row = pd.DataFrame(
-            [
-                {
-                    "distance_km": distance,
-                    "driver_rating": rating,
-                    "vehicle_type": vehicle,
-                    "traffic_level": traffic,
-                    "weather_condition": weather,
-                    "delivery_priority": priority,
-                }
-            ]
+        html(
+            '<div class="card"><div class="card-title">Status Overview</div>'
+            '<div class="stack">'
+            f'<span style="width:{share["On time"]*100:.1f}%;background:#b6f03c"></span>'
+            f'<span style="width:{share["At risk"]*100:.1f}%;background:#7c3aed"></span>'
+            f'<span style="width:{share["Delayed"]*100:.1f}%;background:#ef4444"></span></div>'
+            '<div class="legend">'
+            f'<span><i style="background:#b6f03c"></i>On time {counts.get("On time", 0)}</span>'
+            f'<span><i style="background:#7c3aed"></i>At risk {counts.get("At risk", 0)}</span>'
+            f'<span><i style="background:#ef4444"></i>Delayed {counts.get("Delayed", 0)}</span></div></div>'
         )
-        prob = float(model.predict_proba(row)[0, 1])
+        by_traffic = orders.groupby("traffic_level")["prob"].mean().reindex(["Low", "Medium", "High"]).fillna(0)
+        bars = "".join(
+            f'<div class="bar-row"><span>{k}</span><div class="bar-track"><div class="bar-fill" style="width:{v*100:.0f}%"></div></div><b>{v*100:.0f}%</b></div>'
+            for k, v in by_traffic.items()
+        )
+        html(f'<div class="card"><div class="card-title">Delay risk by traffic</div>{bars}</div>')
+        html(
+            '<div class="premium"><div class="prem-top"><span class="logo-dot dark">🚚</span>'
+            f'<span class="prem-pill">ROC-AUC {metrics.get("roc_auc", 0):.3f}</span></div>'
+            f'<div class="prem-title">DeliveryAI Model</div>'
+            f'<div class="prem-sub">{model_name}, trained on {len(pd.read_csv(ROOT / "data" / "processed" / "train.csv")) if (ROOT / "data" / "processed" / "train.csv").exists() else "historical"} deliveries</div></div>'
+        )
 
-    pct = round(prob * 100)
-    delayed = prob >= 0.5
+    with right:
+        html(f'<div class="map-pill">Active deliveries: {n_total}</div>')
+        layer = pdk.Layer(
+            "ScatterplotLayer", data=orders[["lat", "lon", "color", "id", "status", "prob"]].assign(
+                risk=lambda d: (d["prob"] * 100).round().astype(int)),
+            get_position="[lon, lat]", get_fill_color="color", get_radius=380,
+            radius_min_pixels=7, radius_max_pixels=16, pickable=True,
+        )
+        st.pydeck_chart(
+            pdk.Deck(
+                layers=[layer],
+                initial_view_state=pdk.ViewState(latitude=28.62, longitude=77.2, zoom=9.4),
+                map_style="dark",
+                tooltip={"text": "#{id}  {status}\n{risk}% delay risk"},
+            ),
+            height=360,
+        )
+        html('<div class="card-title" style="margin-top:1rem">Orders</div>')
+        flt = st.radio("Filter", ["All", "On time", "At risk", "Delayed"], horizontal=True, label_visibility="collapsed")
+        view = orders if flt == "All" else orders[orders["status"] == flt]
+        today = datetime.now()
+        rows = "".join(
+            f'<tr><td>#{r.id}</td><td>{r.pickup}</td><td>{r.drop}</td>'
+            f'<td>{(today - timedelta(days=int(r.days_ago))).strftime("%d %b, %Y")}</td>'
+            f'<td>{r.prob*100:.0f}%</td>'
+            f'<td><span class="dot" style="background:rgb{STATUS_COLORS[r.status]}"></span>{r.status}</td></tr>'
+            for r in view.head(6).itertuples()
+        )
+        html(
+            '<div class="card"><table class="orders"><thead><tr><th>Order ID</th><th>Pickup</th><th>Delivery</th>'
+            f'<th>Date</th><th>Delay risk</th><th>Status</th></tr></thead><tbody>{rows}</tbody></table></div>'
+        )
+        st.caption("Orders are simulated and scored live by the trained model.")
 
-    css_class = "delayed" if delayed else "ontime"
-    icon = "⚠️" if delayed else "✅"
-    label = "Likely DELAYED" if delayed else "Likely ON TIME"
-    chips = "".join(
-        f'<span class="chip {kind}" style="animation-delay:{0.5 + i * 0.15:.2f}s">{text}</span>'
-        for i, (text, kind) in enumerate(model_reasons(model, row))
-    )
+# =====================================================  PREDICT
+def risk_factors(distance, traffic, weather, rating, priority):
+    chips = []
+    chips.append(("Heavy traffic", "bad") if traffic == "High" else
+                 ("Light traffic", "good") if traffic == "Low" else ("Moderate traffic", "good"))
+    chips.append((f"{weather} weather", "bad") if weather in ("Rainy", "Foggy", "Stormy") else (f"{weather} weather", "good"))
+    chips.append((f"Long trip ({distance:g} km)", "bad") if distance > 25 else (f"Short trip ({distance:g} km)", "good"))
+    chips.append((f"Low driver rating ({rating:.1f})", "bad") if rating < 3.8 else (f"Good driver rating ({rating:.1f})", "good"))
+    if priority == "Express":
+        chips.append(("Express: tight time promise", "bad"))
+    return chips
 
+
+with tab_predict:
+    html('<div class="card-title">Delivery details</div>')
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        distance = st.number_input("📏 Distance (km)", min_value=0.5, max_value=100.0, value=12.0, step=0.5)
+        vehicle = st.selectbox("🛵 Vehicle type", ["Bike", "Scooter", "Car", "Van"])
+    with c2:
+        traffic = st.selectbox("🚦 Traffic level", ["Low", "Medium", "High"])
+        weather = st.selectbox("🌦️ Weather condition", ["Clear", "Cloudy", "Rainy", "Foggy", "Stormy"])
+    with c3:
+        rating = st.slider("⭐ Driver rating", 1.0, 5.0, 4.3, 0.1)
+        priority = st.selectbox("📦 Delivery priority", ["Low", "Standard", "Express"], index=1)
+    predict = st.button("🚀 Predict delivery status")
+
+    if predict:
+        with st.spinner("Analysing route, weather and traffic..."):
+            time.sleep(0.8)
+            row = pd.DataFrame([{
+                "distance_km": distance, "driver_rating": rating, "vehicle_type": vehicle,
+                "traffic_level": traffic, "weather_condition": weather, "delivery_priority": priority,
+            }])
+            prob = float(model.predict_proba(row)[0, 1])
+        pct = round(prob * 100)
+        delayed = prob >= 0.5
+        chips = "".join(
+            f'<span class="chip {kind}" style="animation-delay:{0.5 + i * 0.15:.2f}s">{text}</span>'
+            for i, (text, kind) in enumerate(risk_factors(distance, traffic, weather, rating, priority))
+        )
+        html(
+            f'<div class="result-card {"delayed" if delayed else "ontime"}">'
+            f'<div class="result-icon">{"⚠️" if delayed else "✅"}</div>'
+            f'<div class="result-body"><div class="result-label">{"Likely DELAYED" if delayed else "Likely ON TIME"}</div>'
+            '<div class="result-sub">Estimated probability of delay</div></div>'
+            f'<div class="result-pct">{pct}%</div></div>'
+            '<div class="gauge"><div class="gauge-track">'
+            f'<div class="gauge-marker" style="--p:{pct}%"></div></div>'
+            '<div class="gauge-scale"><span>On time</span><span>Uncertain</span><span>Delayed</span></div></div>'
+            '<div class="card-title" style="margin-top:1.2rem">What affects this delivery</div>'
+            f'<div class="chips">{chips}</div>'
+        )
+        if not delayed:
+            st.balloons()
+
+# =====================================================  ABOUT
+with tab_about:
     html(
-        f'<div class="result-card {css_class}">'
-        f'<div class="result-icon">{icon}</div>'
-        f'<div class="result-body"><div class="result-label">{label}</div>'
-        '<div class="result-sub">Estimated probability of delay</div></div>'
-        f'<div class="result-pct">{pct}%</div>'
-        "</div>"
-        '<div class="gauge"><div class="gauge-track">'
-        f'<div class="gauge-marker" style="--p:{pct}%"></div></div>'
-        '<div class="gauge-scale"><span>On time</span><span>Uncertain</span><span>Delayed</span></div></div>'
-        '<div class="section-title" style="margin-top:1.2rem">What affects this delivery</div>'
-        f'<div class="chips">{chips}</div>'
+        '<div class="card"><div class="card-title">About the model</div>'
+        f'<p class="muted">{model_name}, tested on unseen data.</p>'
+        '<div class="kpi-grid">'
+        f'<div class="kpi"><div class="kpi-name">Accuracy</div><div class="kpi-val">{metrics.get("accuracy", 0):.1%}</div></div>'
+        f'<div class="kpi"><div class="kpi-name">Precision</div><div class="kpi-val">{metrics.get("precision", 0):.1%}</div></div>'
+        f'<div class="kpi"><div class="kpi-name">Recall</div><div class="kpi-val">{metrics.get("recall", 0):.1%}</div></div>'
+        f'<div class="kpi"><div class="kpi-name">ROC-AUC</div><div class="kpi-val">{metrics.get("roc_auc", 0):.3f}</div></div>'
+        "</div></div>"
     )
-    if not delayed:
-        st.balloons()
 
 html('<div class="app-footer">Field Project · Transport &amp; Logistics · built with scikit-learn and Streamlit</div>')
