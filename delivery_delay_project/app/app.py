@@ -231,7 +231,9 @@ with st.container(key="topbar"):
         html('<div class="brand"><span class="logo-dot">🚚</span>DeliveryAI</div>')
     with bar_right:
         with st.popover(user["name"][:1].upper()):
-            st.markdown(f"**{user['name']}** · {user['role']}")
+            html(f'<div class="menu-head"><span class="avatar">{user["name"][:1].upper()}</span>'
+                 f'<div><div class="menu-name">{user["name"]}</div>'
+                 f'<span class="role-pill">{user["role"]}</span></div></div>')
             if is_admin and st.button("📋 Staff login history", key="open_hist"):
                 st.session_state["show_hist"] = True
             if st.button("Log out", key="logout_btn"):
@@ -298,7 +300,7 @@ with tab_dash:
                 map_style="dark",
                 tooltip={"text": "#{id}  {status}\n{risk}% delay risk"},
             ),
-            height=360,
+            height=420,
         )
         html('<div class="card-title" style="margin-top:1rem">Orders</div>')
         flt = st.radio("Filter", ["All", "On time", "At risk", "Delayed"], horizontal=True, label_visibility="collapsed")

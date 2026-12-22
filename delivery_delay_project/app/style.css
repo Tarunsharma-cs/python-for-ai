@@ -5,7 +5,7 @@
 [data-testid="stAppViewContainer"] { background: transparent; }
 header[data-testid="stHeader"] { background: transparent; }
 #MainMenu, footer { visibility: hidden; }
-.block-container { padding-top: 1.2rem; max-width: 1400px; }
+.block-container { max-width: 1840px !important; padding: 1.2rem clamp(1rem, 3vw, 3.5rem) 3rem !important; }
 /* keep Streamlit's icon font for icons */
 [data-testid="stIconMaterial"], span[class*="material"], .material-icons, .material-symbols-rounded {
     font-family: "Material Symbols Rounded", "Material Icons" !important;
@@ -206,3 +206,65 @@ header[data-testid="stHeader"] { background: transparent; }
 }
 .st-key-topbar [data-testid="stPopover"] button p { color: #111; font-weight: 700; }
 .st-key-topbar [data-testid="stPopover"] button [data-testid="stIconMaterial"] { display: none; }
+
+/* ============ Avatar menu, polished ============ */
+.st-key-topbar { margin-bottom: 0.3rem; }
+.st-key-topbar [data-testid="stPopover"] { width: 100%; display: flex; justify-content: flex-end; }
+.st-key-topbar [data-testid="stPopover"] button {
+    width: 46px !important; height: 46px !important; min-height: 46px !important; border-radius: 50% !important;
+    background: linear-gradient(135deg, #d4ff5a, #9ae21f) !important; border: none !important;
+    box-shadow: 0 0 0 3px rgba(182, 240, 60, 0.25), 0 8px 20px rgba(0, 0, 0, 0.45) !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease; animation: none;
+}
+.st-key-topbar [data-testid="stPopover"] button:hover { transform: scale(1.08); box-shadow: 0 0 0 5px rgba(182, 240, 60, 0.3), 0 8px 20px rgba(0, 0, 0, 0.45) !important; }
+.st-key-topbar [data-testid="stPopover"] button p { font-size: 1.1rem; color: #111 !important; }
+
+[data-testid="stPopoverBody"] {
+    background: #19191c !important; border: 1px solid #2a2a2f !important; border-radius: 20px !important;
+    padding: 1rem !important; min-width: 250px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.menu-head { display: flex; align-items: center; gap: 0.8rem; padding-bottom: 0.9rem; margin-bottom: 0.7rem; border-bottom: 1px solid #2a2a2f; }
+.menu-head .avatar { width: 44px; height: 44px; flex: 0 0 44px; }
+.menu-name { font-weight: 700; color: #fff; font-size: 1.02rem; margin-bottom: 0.25rem; text-transform: capitalize; }
+[data-testid="stPopoverBody"] .stButton > button {
+    width: 100%; justify-content: flex-start; text-align: left; border-radius: 14px; padding: 0.7rem 0.9rem;
+    font-size: 0.95rem; font-weight: 600; background: #232328 !important; color: #f4f4f5 !important;
+    box-shadow: none !important; animation: none; margin-bottom: 0.4rem;
+}
+[data-testid="stPopoverBody"] .stButton > button p { color: #f4f4f5; font-weight: 600; }
+[data-testid="stPopoverBody"] .stButton > button:hover { background: #2d2d33 !important; transform: none; }
+.st-key-logout_btn button { background: rgba(239, 68, 68, 0.15) !important; color: #fca5a5 !important; }
+.st-key-logout_btn button p { color: #fca5a5 !important; }
+.st-key-logout_btn button:hover { background: rgba(239, 68, 68, 0.28) !important; }
+
+/* ============ Full-width layout for every screen size ============ */
+/* tabs as pills (the red underline is Streamlit's default) */
+div[data-baseweb="tab-list"] { border-bottom: none !important; gap: 0.4rem; }
+button[role="tab"] { border-radius: 999px !important; background: transparent !important; color: #d4d4d8 !important; padding: 0.45rem 1.2rem !important; height: auto !important; }
+button[role="tab"][aria-selected="true"] { background: #ffffff !important; }
+button[role="tab"][aria-selected="true"] p { color: #111111 !important; font-weight: 600; }
+div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display: none !important; height: 0 !important; }
+[data-testid="stToolbar"] { visibility: hidden; }
+
+/* orders table: no grid lines, only thin row dividers */
+[data-testid="stMarkdownContainer"] .orders, [data-testid="stMarkdownContainer"] .orders th, [data-testid="stMarkdownContainer"] .orders td { border: none !important; background: transparent; }
+[data-testid="stMarkdownContainer"] .orders td { border-top: 1px solid #25252a !important; }
+[data-testid="stMarkdownContainer"] .orders tr { background: transparent; }
+[data-testid="stMarkdownContainer"] .orders thead tr { border-bottom: 1px solid #2a2a2f; }
+
+/* large screens: bigger numbers and roomier cards */
+@media (min-width: 1500px) {
+    .kpi { min-height: 130px; }
+    .kpi-val { font-size: 1.9rem; }
+    .card { padding: 1.4rem 1.6rem; }
+    .orders { font-size: 0.95rem; }
+}
+/* tablets and small laptops: stack the two dashboard columns */
+@media (max-width: 1000px) {
+    [data-testid="stTabs"] [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; }
+    [data-testid="stTabs"] [data-testid="stColumn"] { flex: 1 1 100% !important; width: 100% !important; min-width: 100% !important; }
+}
+@media (max-width: 640px) {
+    [data-testid="stMarkdownContainer"] .orders td { border-top: none !important; }
+    [data-testid="stMarkdownContainer"] .orders tr { background: #222227; }
+}
