@@ -268,3 +268,18 @@ div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display: non
     [data-testid="stMarkdownContainer"] .orders td { border-top: none !important; }
     [data-testid="stMarkdownContainer"] .orders tr { background: #222227; }
 }
+
+/* ============ Top-bar icons: same size, same line, same look on every device ============ */
+.logo-dot, .logo-dot.big, .logo-dot.dark {
+    font-size: 0 !important;            /* hide the emoji; draw a clean truck icon instead */
+    width: 44px; height: 44px; border-radius: 50%; background-color: #ffffff;
+    background-repeat: no-repeat; background-position: center; background-size: 54%;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 6h13v10H1z'/%3E%3Cpath d='M14 9h4l4 4v3h-8z'/%3E%3Ccircle cx='6' cy='18' r='2'/%3E%3Ccircle cx='18' cy='18' r='2'/%3E%3C/svg%3E");
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
+}
+.logo-dot.big { width: 68px; height: 68px; }
+.brand { display: flex; align-items: center; gap: 0.7rem; height: 46px; }
+.st-key-topbar, .st-key-topbar [data-testid="stVerticalBlock"], .st-key-topbar [data-testid="stColumn"] > div { gap: 0 !important; }
+.st-key-topbar [data-testid="stElementContainer"] { margin: 0 !important; }
+.st-key-topbar [data-testid="stColumn"] { display: flex; align-items: center; }
+.st-key-topbar [data-testid="stPopover"] button { width: 44px !important; height: 44px !important; min-height: 44px !important; }
