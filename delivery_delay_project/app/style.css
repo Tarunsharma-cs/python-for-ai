@@ -26,7 +26,7 @@ header[data-testid="stHeader"] { background: transparent; }
 }
 
 /* ============ Tabs as pills ============ */
-[data-baseweb="tab-list"] { justify-content: center; gap: 0.4rem; border-bottom: none !important; margin-top: -2.4rem; }
+[data-baseweb="tab-list"] { justify-content: center; gap: 0.4rem; border-bottom: none !important; }
 [data-baseweb="tab"] {
     border-radius: 999px; padding: 0.45rem 1.1rem; background: transparent; color: #d4d4d8; height: auto;
     transition: background 0.2s ease, color 0.2s ease;
@@ -161,9 +161,34 @@ header[data-testid="stHeader"] { background: transparent; }
 .chip.bad  { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
 .chip.good { background: rgba(182, 240, 60, 0.14); color: #d9f99d; border: 1px solid rgba(182, 240, 60, 0.45); }
 @keyframes chip-in { from { opacity: 0; transform: translateY(10px) scale(0.9); } to { opacity: 1; transform: none; } }
+
 .app-footer { text-align: center; color: #71717a; font-size: 0.8rem; margin-top: 2rem; }
-button[role="tab"] { border-radius: 999px !important; background: transparent !important; color: #d4d4d8 !important; }
-button[role="tab"][aria-selected="true"] { background: #ffffff !important; }
-button[role="tab"][aria-selected="true"] p { color: #111111 !important; font-weight: 600; }
-div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display: none !important; height: 0 !important; }
-[data-testid="stToolbar"] { visibility: hidden; }
+
+/* ============ Login ============ */
+.login-card { text-align: center; margin: 2.5rem 0 1.2rem; animation: fade-up 0.6s ease both; }
+.logo-dot.big { width: 64px; height: 64px; font-size: 2rem; }
+.login-title { font-size: 1.8rem; font-weight: 800; color: #fff; margin-top: 0.7rem; }
+.login-sub { color: #a1a1aa; font-size: 0.95rem; }
+[data-testid="stForm"] { background: #19191c; border: none; border-radius: 22px; padding: 1.3rem; }
+[data-testid="stTextInput"] div[data-baseweb="input"] {
+    border-radius: 14px !important; border: 1.5px solid #2a2a2f !important; background: #101013 !important;
+}
+[data-testid="stTextInput"] input { color: #fff !important; -webkit-text-fill-color: #fff !important; background: transparent !important; }
+[data-testid="stFormSubmitButton"] > button {
+    width: 100%; border: none; border-radius: 16px; padding: 0.8rem 1rem; font-weight: 700;
+    background: #b6f03c; color: #0b0b0d;
+}
+[data-testid="stFormSubmitButton"] > button p { color: #0b0b0d; font-weight: 700; }
+.top-right { display: flex; align-items: center; gap: 0.6rem; }
+.role-pill { background: #25252a; color: #d9f99d; border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.8rem; font-weight: 600; }
+
+/* ============ Orders table: fits the card, stacks into cards on phones ============ */
+.table-wrap { overflow-x: auto; width: 100%; }
+@media (max-width: 640px) {
+    .card { padding: 1rem; }
+    .orders, .orders tbody, .orders tr, .orders td { display: block; width: 100%; box-sizing: border-box; }
+    .orders thead { display: none; }
+    .orders tr { background: #222227; border-radius: 16px; padding: 0.7rem 0.9rem; margin-bottom: 0.7rem; }
+    .orders td { display: flex; justify-content: space-between; gap: 1rem; border-top: none; padding: 0.3rem 0; text-align: right; }
+    .orders td::before { content: attr(data-label); color: #8b8b94; text-align: left; }
+}

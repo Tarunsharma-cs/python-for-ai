@@ -2,6 +2,7 @@
 
 Run from the project folder:  streamlit run app/app.py
 """
+import hmac
 import json
 import time
 from datetime import datetime, timedelta
@@ -59,6 +60,66 @@ if "splash_done" not in st.session_state:
     time.sleep(3)
     splash.empty()
 
+# ---------- Login (Admin / Staff) ----------
+DEMO_USERS = {
+    "admin": {"password": "admin123", "role": "Admin"},
+    "staff": {"password": "staff123", "role": "Staff"},
+}
+
+
+def get_users():
+    """Real accounts come from Streamlit secrets; demo accounts are only a fallback."""
+    try:
+        users = {
+            name.lower(): {"password": str(v["password"]), "role": str(v.get("role", "Staff"))}
+            for name, v in st.secrets["users"].items()
+        }
+        if users:
+            return users, False
+    except Exception:
+        pass
+    return DEMO_USERS, True
+
+
+def login_screen():
+    users, is_demo = get_users()
+    _, mid, _ = st.columns([1, 1.4, 1])
+    with mid:
+        html(
+            '<div class="login-card"><span class="logo-dot big">🚚</span>'
+            '<div class="login-title">DeliveryAI</div>'
+            '<div class="login-sub">Sign in to continue</div></div>'
+        )
+        with st.form("login"):
+            role = st.radio("Sign in as", ["Admin", "Staff"], horizontal=True)
+            username = st.text_input("Username")
+            password = st.text_input("Password", type="password")
+            ok = st.form_submit_button("Sign in")
+        if is_demo:
+            st.caption("Demo accounts: admin / admin123 · staff / staff123")
+        if ok:
+            u = users.get(username.strip().lower())
+            if (u and u["role"].lower() == role.lower()
+                    and hmac.compare_digest(u["password"].encode(), password.encode())):
+                st.session_state["user"] = {"name": username.strip(), "role": u["role"]}
+                st.rerun()
+            else:
+                st.error("Wrong username, password or role.")
+
+
+if "user" not in st.session_state:
+    login_screen()
+    st.stop()
+
+user = st.session_state["user"]
+is_admin = user["role"] == "Admin"
+
+
+def logout():
+    st.session_state.pop("user", None)
+    st.rerun()
+
+
 # ---------- Model + data ----------
 if not MODEL_PATH.exists():
     st.error("Model not found. Run `python src/run_all.py` first.")
@@ -115,10 +176,14 @@ share = {k: counts.get(k, 0) / n_total for k in ["On time", "At risk", "Delayed"
 # ---------- Top bar ----------
 html(
     '<div class="topbar"><div class="brand"><span class="logo-dot">🚚</span>DeliveryAI</div>'
-    '<div class="top-right"><span class="avatar">T</span></div></div>'
+    f'<div class="top-right"><span class="role-pill">{user["role"]}</span>'
+    f'<span class="avatar">{user["name"][:1].upper()}</span></div></div>'
 )
 
-tab_dash, tab_predict, tab_about = st.tabs(["Dashboard", "Predict", "About"])
+tab_names = ["Dashboard", "Predict"] + (["About"] if is_admin else [])
+tabs = st.tabs(tab_names)
+tab_dash, tab_predict = tabs[0], tabs[1]
+tab_about = tabs[2] if is_admin else None
 
 # =====================================================  DASHBOARD
 with tab_dash:
@@ -180,15 +245,16 @@ with tab_dash:
         view = orders if flt == "All" else orders[orders["status"] == flt]
         today = datetime.now()
         rows = "".join(
-            f'<tr><td>#{r.id}</td><td>{r.pickup}</td><td>{r.drop}</td>'
-            f'<td>{(today - timedelta(days=int(r.days_ago))).strftime("%d %b, %Y")}</td>'
-            f'<td>{r.prob*100:.0f}%</td>'
-            f'<td><span class="dot" style="background:rgb{STATUS_COLORS[r.status]}"></span>{r.status}</td></tr>'
+            f'<tr><td data-label="Order">#{r.id}</td><td data-label="Pickup">{r.pickup}</td>'
+            f'<td data-label="Delivery">{r.drop}</td>'
+            f'<td data-label="Date">{(today - timedelta(days=int(r.days_ago))).strftime("%d %b, %Y")}</td>'
+            f'<td data-label="Delay risk">{r.prob*100:.0f}%</td>'
+            f'<td data-label="Status"><span><span class="dot" style="background:rgb{STATUS_COLORS[r.status]}"></span>{r.status}</span></td></tr>'
             for r in view.head(6).itertuples()
         )
         html(
-            '<div class="card"><table class="orders"><thead><tr><th>Order ID</th><th>Pickup</th><th>Delivery</th>'
-            f'<th>Date</th><th>Delay risk</th><th>Status</th></tr></thead><tbody>{rows}</tbody></table></div>'
+            '<div class="card"><div class="table-wrap"><table class="orders"><thead><tr><th>Order ID</th><th>Pickup</th><th>Delivery</th>'
+            f'<th>Date</th><th>Delay risk</th><th>Status</th></tr></thead><tbody>{rows}</tbody></table></div></div>'
         )
         st.caption("Orders are simulated and scored live by the trained model.")
 
@@ -245,20 +311,27 @@ with tab_predict:
             '<div class="card-title" style="margin-top:1.2rem">What affects this delivery</div>'
             f'<div class="chips">{chips}</div>'
         )
-        if not delayed:
-            st.balloons()
 
 # =====================================================  ABOUT
-with tab_about:
-    html(
-        '<div class="card"><div class="card-title">About the model</div>'
-        f'<p class="muted">{model_name}, tested on unseen data.</p>'
-        '<div class="kpi-grid">'
-        f'<div class="kpi"><div class="kpi-name">Accuracy</div><div class="kpi-val">{metrics.get("accuracy", 0):.1%}</div></div>'
-        f'<div class="kpi"><div class="kpi-name">Precision</div><div class="kpi-val">{metrics.get("precision", 0):.1%}</div></div>'
-        f'<div class="kpi"><div class="kpi-name">Recall</div><div class="kpi-val">{metrics.get("recall", 0):.1%}</div></div>'
-        f'<div class="kpi"><div class="kpi-name">ROC-AUC</div><div class="kpi-val">{metrics.get("roc_auc", 0):.3f}</div></div>'
-        "</div></div>"
-    )
+if tab_about is not None:
+    with tab_about:
+        html(
+            '<div class="card"><div class="card-title">About the model</div>'
+            f'<p class="muted">{model_name}, tested on unseen data.</p>'
+            '<div class="kpi-grid">'
+            f'<div class="kpi"><div class="kpi-name">Accuracy</div><div class="kpi-val">{metrics.get("accuracy", 0):.1%}</div></div>'
+            f'<div class="kpi"><div class="kpi-name">Precision</div><div class="kpi-val">{metrics.get("precision", 0):.1%}</div></div>'
+            f'<div class="kpi"><div class="kpi-name">Recall</div><div class="kpi-val">{metrics.get("recall", 0):.1%}</div></div>'
+            f'<div class="kpi"><div class="kpi-name">ROC-AUC</div><div class="kpi-val">{metrics.get("roc_auc", 0):.3f}</div></div>'
+            "</div></div>"
+        )
+
+st.write("")
+if st.button(f"Log out ({user['name']} · {user['role']})", key="logout_btn"):
+    logout()
+with st.sidebar:
+    html(f'<div class="card-title">{user["name"]}</div><p class="muted">{user["role"]} account</p>')
+    if st.button("Log out", key="logout_side"):
+        logout()
 
 html('<div class="app-footer">Field Project · Transport &amp; Logistics · built with scikit-learn and Streamlit</div>')
