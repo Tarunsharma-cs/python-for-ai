@@ -161,5 +161,9 @@ header[data-testid="stHeader"] { background: transparent; }
 .chip.bad  { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
 .chip.good { background: rgba(182, 240, 60, 0.14); color: #d9f99d; border: 1px solid rgba(182, 240, 60, 0.45); }
 @keyframes chip-in { from { opacity: 0; transform: translateY(10px) scale(0.9); } to { opacity: 1; transform: none; } }
-
 .app-footer { text-align: center; color: #71717a; font-size: 0.8rem; margin-top: 2rem; }
+button[role="tab"] { border-radius: 999px !important; background: transparent !important; color: #d4d4d8 !important; }
+button[role="tab"][aria-selected="true"] { background: #ffffff !important; }
+button[role="tab"][aria-selected="true"] p { color: #111111 !important; font-weight: 600; }
+div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display: none !important; height: 0 !important; }
+[data-testid="stToolbar"] { visibility: hidden; }
