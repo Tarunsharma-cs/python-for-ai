@@ -4,8 +4,10 @@ Run from the project folder:  streamlit run app/app.py
 """
 import hmac
 import json
+import sqlite3
 import time
-from datetime import datetime, timedelta
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import joblib
@@ -20,7 +22,7 @@ MODEL_PATH = ROOT / "models" / "best_model.joblib"
 METRICS_PATH = ROOT / "reports" / "final_metrics.json"
 PARAMS_PATH = ROOT / "reports" / "best_params.json"
 
-st.set_page_config(page_title="Delivery Delay Predictor", page_icon="🚚", layout="wide")
+st.set_page_config(page_title="Delivery Delay Predictor", page_icon="🚚", layout="wide", initial_sidebar_state="collapsed")
 
 css = (APP_DIR / "style.css").read_text(encoding="utf-8")
 st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
@@ -59,6 +61,36 @@ if "splash_done" not in st.session_state:
     )
     time.sleep(3)
     splash.empty()
+
+# ---------- Login history (saved in a small SQLite file) ----------
+DB_PATH = ROOT / "data" / "app_data.db"
+IST = timezone(timedelta(hours=5, minutes=30))
+_CREATE = ("CREATE TABLE IF NOT EXISTS login_events ("
+           "id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, role TEXT, logged_in_at TEXT)")
+
+
+def log_login(username: str, role: str) -> None:
+    """Record who signed in and when (IST). Never blocks the login if saving fails."""
+    try:
+        with closing(sqlite3.connect(DB_PATH)) as con:
+            con.execute(_CREATE)
+            con.execute("INSERT INTO login_events (username, role, logged_in_at) VALUES (?, ?, ?)",
+                        (username, role, datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S")))
+            con.commit()
+    except Exception:
+        pass
+
+
+def read_logins(limit: int = 200) -> pd.DataFrame:
+    try:
+        with closing(sqlite3.connect(DB_PATH)) as con:
+            con.execute(_CREATE)
+            return pd.read_sql_query(
+                "SELECT username, role, logged_in_at FROM login_events ORDER BY id DESC LIMIT ?",
+                con, params=(limit,))
+    except Exception:
+        return pd.DataFrame(columns=["username", "role", "logged_in_at"])
+
 
 # ---------- Login (Admin / Staff) ----------
 DEMO_USERS = {
@@ -102,6 +134,7 @@ def login_screen():
             if (u and u["role"].lower() == role.lower()
                     and hmac.compare_digest(u["password"].encode(), password.encode())):
                 st.session_state["user"] = {"name": username.strip(), "role": u["role"]}
+                log_login(username.strip().lower(), u["role"])
                 st.rerun()
             else:
                 st.error("Wrong username, password or role.")
@@ -174,11 +207,38 @@ n_total = len(orders)
 share = {k: counts.get(k, 0) / n_total for k in ["On time", "At risk", "Delayed"]}
 
 # ---------- Top bar ----------
-html(
-    '<div class="topbar"><div class="brand"><span class="logo-dot">🚚</span>DeliveryAI</div>'
-    f'<div class="top-right"><span class="role-pill">{user["role"]}</span>'
-    f'<span class="avatar">{user["name"][:1].upper()}</span></div></div>'
-)
+@st.dialog("Staff login history", width="large")
+def history_dialog():
+    who = st.radio("Show", ["Staff", "Admin", "All"], horizontal=True, label_visibility="collapsed")
+    df = read_logins()
+    if who != "All":
+        df = df[df["role"] == who]
+    if df.empty:
+        st.info("No logins recorded yet.")
+        return
+    rows = "".join(
+        f'<tr><td data-label="User">{r.username}</td><td data-label="Role">{r.role}</td>'
+        f'<td data-label="Logged in (IST)">{r.logged_in_at}</td></tr>'
+        for r in df.itertuples()
+    )
+    html('<div class="table-wrap"><table class="orders"><thead><tr><th>User</th><th>Role</th>'
+         f'<th>Logged in (IST)</th></tr></thead><tbody>{rows}</tbody></table></div>')
+
+
+with st.container(key="topbar"):
+    bar_left, bar_right = st.columns([5, 1])
+    with bar_left:
+        html('<div class="brand"><span class="logo-dot">🚚</span>DeliveryAI</div>')
+    with bar_right:
+        with st.popover(user["name"][:1].upper()):
+            st.markdown(f"**{user['name']}** · {user['role']}")
+            if is_admin and st.button("📋 Staff login history", key="open_hist"):
+                st.session_state["show_hist"] = True
+            if st.button("Log out", key="logout_btn"):
+                logout()
+
+if is_admin and st.session_state.pop("show_hist", False):
+    history_dialog()
 
 tab_names = ["Dashboard", "Predict"] + (["About"] if is_admin else [])
 tabs = st.tabs(tab_names)
@@ -325,13 +385,5 @@ if tab_about is not None:
             f'<div class="kpi"><div class="kpi-name">ROC-AUC</div><div class="kpi-val">{metrics.get("roc_auc", 0):.3f}</div></div>'
             "</div></div>"
         )
-
-st.write("")
-if st.button(f"Log out ({user['name']} · {user['role']})", key="logout_btn"):
-    logout()
-with st.sidebar:
-    html(f'<div class="card-title">{user["name"]}</div><p class="muted">{user["role"]} account</p>')
-    if st.button("Log out", key="logout_side"):
-        logout()
 
 html('<div class="app-footer">Field Project · Transport &amp; Logistics · built with scikit-learn and Streamlit</div>')
