@@ -47,9 +47,9 @@ animation:sl-bar 2.6s ease-out forwards}
 </style>
 """
 
+splash = st.empty()  # always created, so the page layout is identical on every rerun
 if "splash_done" not in st.session_state:
     st.session_state["splash_done"] = True
-    splash = st.empty()
     splash.markdown(
         SPLASH_CSS
         + '<div class="splash"><div class="splash-logo">DELIVERY<span>AI</span></div>'
