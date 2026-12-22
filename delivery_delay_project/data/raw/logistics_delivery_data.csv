@@ -37,7 +37,6 @@ delivery_id,distance_km,vehicle_type,traffic_level,weather_condition,driver_rati
 624,17.7,Scooter,Medium,Clear,4.1,Standard,69.4,0
 260,26.1,Bike,Medium,Stormy,4.7,Standard,171.4,1
 591,21.4,Scooter,Medium,Clear,4.5,Low,73.4,0
-1045,27.1,Car,Medium,Clear,4.9,Standard,74.7,0
 341,11.0,Scooter,Medium,Cloudy,4.5,Express,48.3,1
 1163,29.6,Van,High,Foggy,5.0,Standard,139.0,1
 1076,12.4,Scooter,Medium,Clear,3.3,Standard,49.0,0
