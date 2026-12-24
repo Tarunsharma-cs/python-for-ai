@@ -579,6 +579,9 @@ with tab_predict:
             hour = st.slider("Order hour", 0, 23, 18)
             weekday = WEEKDAYS.index(st.selectbox("Day", WEEKDAYS))
 
+    st.write("")
+    predict_clicked = st.button("🚀 Predict delivery status", disabled=not (start and end), key="predict_btn")
+
     if not (start and end):
         html('<div class="card muted" style="margin-top:1rem">Enter a starting point and a delivery point to see the route, live traffic and weather.</div>')
     else:
@@ -631,7 +634,7 @@ with tab_predict:
             height=340,
         )
 
-        if st.button("🚀 Predict delivery status"):
+        if predict_clicked:
             with st.spinner("Analysing the delivery..."):
                 time.sleep(0.6)
                 row = {
