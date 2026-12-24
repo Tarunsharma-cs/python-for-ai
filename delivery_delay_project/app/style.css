@@ -283,3 +283,10 @@ div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display: non
 .st-key-topbar [data-testid="stElementContainer"] { margin: 0 !important; }
 .st-key-topbar [data-testid="stColumn"] { display: flex; align-items: center; }
 .st-key-topbar [data-testid="stPopover"] button { width: 44px !important; height: 44px !important; min-height: 44px !important; }
+
+/* ============ Predict tab: live conditions ============ */
+.live-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.7rem; margin-bottom: 0.9rem; }
+.kpi-sub { font-size: 0.75rem; color: #8b8b94; line-height: 1.35; }
+.kpi.light .kpi-sub { color: #52525b; }
+.agent-card { display: flex; flex-direction: column; gap: 2px; background: #19191c; border-radius: 14px; padding: 0.6rem 0.9rem; margin-top: 0.3rem; color: #fff; }
+.agent-card span { color: #a1a1aa; font-size: 0.82rem; }
