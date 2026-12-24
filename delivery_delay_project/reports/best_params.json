@@ -1,7 +1,9 @@
 {
-  "model": "Logistic Regression",
-  "params": {
-    "model__C": 100
-  },
-  "cv_auc": 0.9581583894895257
+  "model": "Gradient Boosting",
+  "learning_rate": 0.05,
+  "max_depth": 4,
+  "n_estimators": 300,
+  "train_rows": 32036,
+  "test_rows": 8010,
+  "data_source": "Amazon Delivery Dataset (Kaggle)"
 }

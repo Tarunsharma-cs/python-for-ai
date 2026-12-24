@@ -21,6 +21,12 @@ ROOT = APP_DIR.parent
 MODEL_PATH = ROOT / "models" / "best_model.joblib"
 METRICS_PATH = ROOT / "reports" / "final_metrics.json"
 PARAMS_PATH = ROOT / "reports" / "best_params.json"
+OPTIONS_PATH = ROOT / "reports" / "feature_options.json"
+TEST_PATH = ROOT / "data" / "processed" / "test.csv"
+TRAIN_PATH = ROOT / "data" / "processed" / "train.csv"
+FEATURES = ["distance_km", "agent_age", "agent_rating", "order_hour", "order_weekday",
+            "weather", "traffic", "vehicle", "area", "category"]
+WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 st.set_page_config(page_title="Delivery Delay Predictor", page_icon="🚚", layout="wide", initial_sidebar_state="collapsed")
 
@@ -170,38 +176,41 @@ model_name = "Logistic Regression"
 if PARAMS_PATH.exists():
     model_name = json.loads(PARAMS_PATH.read_text()).get("model", model_name)
 
-PLACES = ["Connaught Place", "Saket", "Dwarka", "Karol Bagh", "Rohini", "Lajpat Nagar",
-          "Noida Sec 18", "Gurugram Sec 29", "Vasant Kunj", "Janakpuri", "Okhla", "Pitampura"]
+for _p in (OPTIONS_PATH, TEST_PATH):
+    if not _p.exists():
+        st.error(f"Missing {_p.name}. Run `python src/train_real.py` first, then upload data/processed and reports.")
+        st.stop()
+
+OPTIONS = json.loads(OPTIONS_PATH.read_text())
 STATUS_COLORS = {"On time": (182, 240, 60), "At risk": (124, 58, 237), "Delayed": (239, 68, 68)}
 
 
 @st.cache_data(show_spinner=False)
-def simulate_orders(n: int = 60) -> pd.DataFrame:
-    """Simulated live orders, scored by the real trained model."""
-    rng = np.random.default_rng(42)
-    df = pd.DataFrame({
-        "distance_km": rng.uniform(1, 40, n).round(1),
-        "driver_rating": np.clip(rng.normal(4.2, 0.5, n), 1, 5).round(1),
-        "vehicle_type": rng.choice(["Bike", "Scooter", "Car", "Van"], n),
-        "traffic_level": rng.choice(["Low", "Medium", "High"], n, p=[0.3, 0.4, 0.3]),
-        "weather_condition": rng.choice(["Clear", "Cloudy", "Rainy", "Foggy", "Stormy"], n, p=[0.4, 0.25, 0.2, 0.1, 0.05]),
-        "delivery_priority": rng.choice(["Low", "Standard", "Express"], n, p=[0.25, 0.5, 0.25]),
-    })
-    prob = model.predict_proba(df)[:, 1]
+def load_orders(n: int = 60) -> pd.DataFrame:
+    """Real deliveries from the held-out test set (never seen in training), scored live by the model."""
+    df = pd.read_csv(TEST_PATH)
+    df = df.sample(n=min(n, len(df)), random_state=7).reset_index(drop=True)
+    prob = model.predict_proba(df[FEATURES])[:, 1]
     out = df.copy()
     out["prob"] = prob
     out["status"] = np.where(prob >= 0.5, "Delayed", np.where(prob >= 0.3, "At risk", "On time"))
-    out["id"] = 29100 + np.arange(n)[::-1]
-    out["pickup"] = rng.choice(PLACES, n)
-    out["drop"] = rng.choice(PLACES, n)
-    out["days_ago"] = rng.integers(0, 6, n)
-    out["lat"] = 28.62 + rng.normal(0, 0.06, n)
-    out["lon"] = 77.2 + rng.normal(0, 0.07, n)
+    out["id"] = 10000 + np.arange(len(out))[::-1]
+    out["lat"] = out["drop_lat"]
+    out["lon"] = out["drop_lon"]
     out["color"] = out["status"].map(lambda s: list(STATUS_COLORS[s]) + [230])
     return out
 
 
-orders = simulate_orders()
+@st.cache_data(show_spinner=False)
+def typical_values() -> dict:
+    """Most common / median value of every input, used to explain a prediction."""
+    df = pd.read_csv(TEST_PATH)
+    typ = {c: df[c].median() for c in ["distance_km", "agent_age", "agent_rating", "order_hour", "order_weekday"]}
+    typ.update({c: df[c].mode().iloc[0] for c in ["weather", "traffic", "vehicle", "area", "category"]})
+    return typ
+
+
+orders = load_orders()
 counts = orders["status"].value_counts()
 n_total = len(orders)
 share = {k: counts.get(k, 0) / n_total for k in ["On time", "At risk", "Delayed"]}
@@ -272,7 +281,8 @@ with tab_dash:
             f'<span><i style="background:#7c3aed"></i>At risk {counts.get("At risk", 0)}</span>'
             f'<span><i style="background:#ef4444"></i>Delayed {counts.get("Delayed", 0)}</span></div></div>'
         )
-        by_traffic = orders.groupby("traffic_level")["prob"].mean().reindex(["Low", "Medium", "High"]).fillna(0)
+        by_traffic = orders.groupby("traffic")["prob"].mean()
+        by_traffic = by_traffic.reindex([t for t in ["Low", "Medium", "High", "Jam"] if t in by_traffic.index])
         bars = "".join(
             f'<div class="bar-row"><span>{k}</span><div class="bar-track"><div class="bar-fill" style="width:{v*100:.0f}%"></div></div><b>{v*100:.0f}%</b></div>'
             for k, v in by_traffic.items()
@@ -282,21 +292,22 @@ with tab_dash:
             '<div class="premium"><div class="prem-top"><span class="logo-dot dark">🚚</span>'
             f'<span class="prem-pill">ROC-AUC {metrics.get("roc_auc", 0):.3f}</span></div>'
             f'<div class="prem-title">DeliveryAI Model</div>'
-            f'<div class="prem-sub">{model_name}, trained on {len(pd.read_csv(ROOT / "data" / "processed" / "train.csv")) if (ROOT / "data" / "processed" / "train.csv").exists() else "historical"} deliveries</div></div>'
+            f'<div class="prem-sub">{model_name}, trained on {len(pd.read_csv(TRAIN_PATH)):,} real deliveries</div></div>'
         )
 
     with right:
-        html(f'<div class="map-pill">Active deliveries: {n_total}</div>')
+        html(f'<div class="map-pill">Deliveries shown: {n_total}</div>')
         layer = pdk.Layer(
             "ScatterplotLayer", data=orders[["lat", "lon", "color", "id", "status", "prob"]].assign(
                 risk=lambda d: (d["prob"] * 100).round().astype(int)),
-            get_position="[lon, lat]", get_fill_color="color", get_radius=380,
-            radius_min_pixels=7, radius_max_pixels=16, pickable=True,
+            get_position="[lon, lat]", get_fill_color="color", get_radius=1500,
+            radius_min_pixels=6, radius_max_pixels=14, pickable=True,
         )
         st.pydeck_chart(
             pdk.Deck(
                 layers=[layer],
-                initial_view_state=pdk.ViewState(latitude=28.62, longitude=77.2, zoom=9.4),
+                initial_view_state=pdk.ViewState(latitude=float(orders["lat"].mean()),
+                                                 longitude=float(orders["lon"].mean()), zoom=4.3),
                 map_style="dark",
                 tooltip={"text": "#{id}  {status}\n{risk}% delay risk"},
             ),
@@ -305,61 +316,74 @@ with tab_dash:
         html('<div class="card-title" style="margin-top:1rem">Orders</div>')
         flt = st.radio("Filter", ["All", "On time", "At risk", "Delayed"], horizontal=True, label_visibility="collapsed")
         view = orders if flt == "All" else orders[orders["status"] == flt]
-        today = datetime.now()
         rows = "".join(
-            f'<tr><td data-label="Order">#{r.id}</td><td data-label="Pickup">{r.pickup}</td>'
-            f'<td data-label="Delivery">{r.drop}</td>'
-            f'<td data-label="Date">{(today - timedelta(days=int(r.days_ago))).strftime("%d %b, %Y")}</td>'
+            f'<tr><td data-label="Order">#{r.id}</td><td data-label="Vehicle">{r.vehicle}</td>'
+            f'<td data-label="Traffic">{r.traffic}</td><td data-label="Weather">{r.weather}</td>'
+            f'<td data-label="Distance">{r.distance_km:.1f} km</td>'
             f'<td data-label="Delay risk">{r.prob*100:.0f}%</td>'
             f'<td data-label="Status"><span><span class="dot" style="background:rgb{STATUS_COLORS[r.status]}"></span>{r.status}</span></td></tr>'
             for r in view.head(6).itertuples()
         )
         html(
-            '<div class="card"><div class="table-wrap"><table class="orders"><thead><tr><th>Order ID</th><th>Pickup</th><th>Delivery</th>'
-            f'<th>Date</th><th>Delay risk</th><th>Status</th></tr></thead><tbody>{rows}</tbody></table></div></div>'
+            '<div class="card"><div class="table-wrap"><table class="orders"><thead><tr><th>Order ID</th><th>Vehicle</th><th>Traffic</th>'
+            f'<th>Weather</th><th>Distance</th><th>Delay risk</th><th>Status</th></tr></thead><tbody>{rows}</tbody></table></div></div>'
         )
-        st.caption("Orders are simulated and scored live by the trained model.")
+        st.caption("These are real deliveries from the test data (never seen during training), scored live by the model.")
 
 # =====================================================  PREDICT
-def risk_factors(distance, traffic, weather, rating, priority):
+def explain(row: dict, prob: float):
+    """Chips from the model itself: how much each input moves the risk versus a typical delivery."""
+    typ = typical_values()
+    labels = {
+        "traffic": f"Traffic: {row['traffic']}", "weather": f"Weather: {row['weather']}",
+        "distance_km": f"Distance {row['distance_km']:g} km", "agent_rating": f"Agent rating {row['agent_rating']:.1f}",
+        "vehicle": f"Vehicle: {row['vehicle']}", "area": f"Area: {row['area']}",
+        "order_hour": f"Order hour {int(row['order_hour'])}:00", "agent_age": f"Agent age {int(row['agent_age'])}",
+        "category": f"Category: {row['category']}",
+    }
     chips = []
-    chips.append(("Heavy traffic", "bad") if traffic == "High" else
-                 ("Light traffic", "good") if traffic == "Low" else ("Moderate traffic", "good"))
-    chips.append((f"{weather} weather", "bad") if weather in ("Rainy", "Foggy", "Stormy") else (f"{weather} weather", "good"))
-    chips.append((f"Long trip ({distance:g} km)", "bad") if distance > 25 else (f"Short trip ({distance:g} km)", "good"))
-    chips.append((f"Low driver rating ({rating:.1f})", "bad") if rating < 3.8 else (f"Good driver rating ({rating:.1f})", "good"))
-    if priority == "Express":
-        chips.append(("Express: tight time promise", "bad"))
-    return chips
+    for key, label in labels.items():
+        alt = dict(row)
+        alt[key] = typ[key]
+        delta = prob - float(model.predict_proba(pd.DataFrame([alt])[FEATURES])[0, 1])
+        if abs(delta) >= 0.02:
+            chips.append((abs(delta), f"{label} ({delta * 100:+.0f}% risk)", "bad" if delta > 0 else "good"))
+    chips.sort(reverse=True)
+    return [(t, k) for _, t, k in chips[:6]] or [("Typical conditions", "good")]
 
 
 with tab_predict:
     html('<div class="card-title">Delivery details</div>')
     c1, c2, c3 = st.columns(3)
     with c1:
-        distance = st.number_input("📏 Distance (km)", min_value=0.5, max_value=100.0, value=12.0, step=0.5)
-        vehicle = st.selectbox("🛵 Vehicle type", ["Bike", "Scooter", "Car", "Van"])
+        distance = st.number_input("📏 Distance (km)", min_value=0.5, max_value=100.0, value=8.0, step=0.5)
+        vehicle = st.selectbox("🛵 Vehicle", OPTIONS["vehicle"])
+        area = st.selectbox("🏙️ Area type", OPTIONS["area"])
     with c2:
-        traffic = st.selectbox("🚦 Traffic level", ["Low", "Medium", "High"])
-        weather = st.selectbox("🌦️ Weather condition", ["Clear", "Cloudy", "Rainy", "Foggy", "Stormy"])
+        traffic = st.selectbox("🚦 Traffic", OPTIONS["traffic"])
+        weather = st.selectbox("🌦️ Weather", OPTIONS["weather"])
+        category = st.selectbox("📦 Item category", OPTIONS["category"])
     with c3:
-        rating = st.slider("⭐ Driver rating", 1.0, 5.0, 4.3, 0.1)
-        priority = st.selectbox("📦 Delivery priority", ["Low", "Standard", "Express"], index=1)
+        rating = st.slider("⭐ Agent rating", 1.0, 5.0, 4.5, 0.1)
+        age = st.number_input("🧑 Agent age", min_value=18, max_value=70, value=30, step=1)
+        hour = st.slider("🕒 Order hour", 0, 23, 18)
+        weekday = st.selectbox("📅 Day", WEEKDAYS)
     predict = st.button("🚀 Predict delivery status")
 
     if predict:
         with st.spinner("Analysing route, weather and traffic..."):
             time.sleep(0.8)
-            row = pd.DataFrame([{
-                "distance_km": distance, "driver_rating": rating, "vehicle_type": vehicle,
-                "traffic_level": traffic, "weather_condition": weather, "delivery_priority": priority,
-            }])
-            prob = float(model.predict_proba(row)[0, 1])
+            row = {
+                "distance_km": distance, "agent_age": age, "agent_rating": rating, "order_hour": hour,
+                "order_weekday": WEEKDAYS.index(weekday), "weather": weather, "traffic": traffic,
+                "vehicle": vehicle, "area": area, "category": category,
+            }
+            prob = float(model.predict_proba(pd.DataFrame([row])[FEATURES])[0, 1])
         pct = round(prob * 100)
         delayed = prob >= 0.5
         chips = "".join(
             f'<span class="chip {kind}" style="animation-delay:{0.5 + i * 0.15:.2f}s">{text}</span>'
-            for i, (text, kind) in enumerate(risk_factors(distance, traffic, weather, rating, priority))
+            for i, (text, kind) in enumerate(explain(row, prob))
         )
         html(
             f'<div class="result-card {"delayed" if delayed else "ontime"}">'
@@ -370,7 +394,7 @@ with tab_predict:
             '<div class="gauge"><div class="gauge-track">'
             f'<div class="gauge-marker" style="--p:{pct}%"></div></div>'
             '<div class="gauge-scale"><span>On time</span><span>Uncertain</span><span>Delayed</span></div></div>'
-            '<div class="card-title" style="margin-top:1.2rem">What affects this delivery</div>'
+            '<div class="card-title" style="margin-top:1.2rem">What affects this delivery (vs a typical delivery)</div>'
             f'<div class="chips">{chips}</div>'
         )
 

@@ -1,0 +1,47 @@
+{
+  "weather": [
+    "Cloudy",
+    "Fog",
+    "Sandstorms",
+    "Stormy",
+    "Sunny",
+    "Windy"
+  ],
+  "traffic": [
+    "High",
+    "Jam",
+    "Low",
+    "Medium"
+  ],
+  "vehicle": [
+    "Bicycle",
+    "Motorcycle",
+    "Scooter",
+    "Van"
+  ],
+  "area": [
+    "Metropolitian",
+    "Other",
+    "Semi-Urban",
+    "Urban"
+  ],
+  "category": [
+    "Apparel",
+    "Books",
+    "Clothing",
+    "Cosmetics",
+    "Electronics",
+    "Grocery",
+    "Home",
+    "Jewelry",
+    "Kitchen",
+    "Outdoors",
+    "Pet Supplies",
+    "Shoes",
+    "Skincare",
+    "Snacks",
+    "Sports",
+    "Toys"
+  ],
+  "distance_km_max": 20.83
+}

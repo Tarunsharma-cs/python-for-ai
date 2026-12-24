@@ -1,0 +1,30 @@
+{
+  "definition": "delayed = delivery_time above the 75th percentile for deliveries in the same distance band (5 bands)",
+  "bands": [
+    {
+      "from_km": 1.469,
+      "to_km": 4.54,
+      "delay_after_min": 130.0
+    },
+    {
+      "from_km": 4.54,
+      "to_km": 7.65,
+      "delay_after_min": 145.0
+    },
+    {
+      "from_km": 7.65,
+      "to_km": 10.81,
+      "delay_after_min": 150.0
+    },
+    {
+      "from_km": 10.81,
+      "to_km": 14.02,
+      "delay_after_min": 185.0
+    },
+    {
+      "from_km": 14.02,
+      "to_km": 20.97,
+      "delay_after_min": 185.0
+    }
+  ]
+}
