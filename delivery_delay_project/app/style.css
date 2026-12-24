@@ -290,3 +290,57 @@ div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display: non
 .kpi.light .kpi-sub { color: #52525b; }
 .agent-card { display: flex; flex-direction: column; gap: 2px; background: #19191c; border-radius: 14px; padding: 0.6rem 0.9rem; margin-top: 0.3rem; color: #fff; }
 .agent-card span { color: #a1a1aa; font-size: 0.82rem; }
+
+/* ============ Layout fix: logo on the left, avatar on the far right, tab names centred ============ */
+.st-key-topbar { position: relative !important; min-height: 48px; }
+.st-key-topbar [data-testid="stHorizontalBlock"] { display: block !important; width: 100% !important; }
+.st-key-topbar [data-testid="stColumn"]:first-child { width: 100% !important; min-width: 0 !important; flex: none !important; display: block !important; }
+.st-key-topbar [data-testid="stColumn"]:last-child {
+    position: absolute !important; right: 0; top: 0; width: auto !important; min-width: 0 !important; flex: none !important; z-index: 5;
+}
+.st-key-topbar [data-testid="stPopover"] { width: auto !important; justify-content: flex-end; }
+.brand { justify-content: flex-start; }
+
+div[data-baseweb="tab-list"], [role="tablist"] { width: 100% !important; justify-content: center !important; }
+[data-testid="stTabs"] { text-align: center; }
+[data-testid="stTabs"] [role="tabpanel"] { text-align: left; }
+
+/* ============ Warm theme (espresso, amber and rose) with a slowly drifting glow ============ */
+.stApp { background: #17110d !important; color: #fbf3ea; }
+.stApp::before {
+    content: ""; position: fixed; inset: -20%; z-index: 0; pointer-events: none;
+    background:
+        radial-gradient(40% 35% at 15% 10%, rgba(255, 138, 76, 0.24), transparent 70%),
+        radial-gradient(35% 30% at 85% 18%, rgba(255, 196, 102, 0.15), transparent 70%),
+        radial-gradient(40% 35% at 60% 92%, rgba(244, 114, 128, 0.13), transparent 70%);
+    animation: warm-drift 18s ease-in-out infinite alternate;
+}
+[data-testid="stAppViewContainer"] { position: relative; z-index: 1; }
+@keyframes warm-drift {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to   { transform: translate3d(3%, -2%, 0) scale(1.1); }
+}
+@media (prefers-reduced-motion: reduce) { .stApp::before { animation: none; } }
+
+/* surfaces: warm browns instead of cool greys */
+.card, .kpi, .agent-card, [data-testid="stForm"], [data-testid="stRadio"] label { background: #221a15; }
+.kpi.light { background: #fff1df; }
+.map-pill, .prem-pill { background: #fff1df; }
+button[role="tab"][aria-selected="true"], [data-testid="stRadio"] label:has(input:checked) { background: #fff1df !important; }
+[data-baseweb="select"] > div, [data-testid="stNumberInput"] div[data-baseweb="input"] {
+    background: #221a15 !important; border-color: #3a2d22 !important;
+}
+[data-testid="stNumberInput"] button { background: #221a15 !important; }
+[data-testid="stTextInput"] div[data-baseweb="input"] { background: #1a130f !important; border-color: #3a2d22 !important; }
+[data-baseweb="popover"] ul, [data-baseweb="menu"], [data-testid="stPopoverBody"] { background: #221a15 !important; }
+[data-testid="stPopoverBody"] { border-color: #3a2d22 !important; }
+[data-testid="stPopoverBody"] .stButton > button { background: #2c221b !important; }
+.bar-track { background: #3a2d22; }
+.orders tbody tr:hover, .tile { background: #2b211a; }
+.orders td, [data-testid="stMarkdownContainer"] .orders td { border-top-color: #33281f !important; }
+.menu-head { border-bottom-color: #3a2d22; }
+.kpi-name, .muted, .gauge-scale, .login-sub, .app-footer, .kpi-sub { color: #b8a898; }
+.kpi.light .kpi-name, .kpi.light .kpi-sub { color: #6b5846; }
+@media (max-width: 640px) {
+    [data-testid="stMarkdownContainer"] .orders tr { background: #2b211a; }
+}
