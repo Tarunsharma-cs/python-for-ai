@@ -344,3 +344,15 @@ button[role="tab"][aria-selected="true"], [data-testid="stRadio"] label:has(inpu
 @media (max-width: 640px) {
     [data-testid="stMarkdownContainer"] .orders tr { background: #2b211a; }
 }
+
+/* ============ Sign-in: "Sign in as" shows Admin and Staff as a plain, equal radio group ============ */
+[data-testid="stForm"] [data-testid="stRadio"] [role="radiogroup"] { gap: 1.6rem; }
+[data-testid="stForm"] [data-testid="stRadio"] label,
+[data-testid="stForm"] [data-testid="stRadio"] label:has(input:checked) {
+    background: transparent !important; border-radius: 0; padding: 0;
+}
+[data-testid="stForm"] [data-testid="stRadio"] label > div:first-child { display: flex !important; }
+[data-testid="stForm"] [data-testid="stRadio"] label p,
+[data-testid="stForm"] [data-testid="stRadio"] label:has(input:checked) p {
+    color: #fbf3ea !important; font-weight: 500; font-size: 0.95rem;
+}
